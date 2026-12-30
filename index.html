@@ -1,0 +1,327 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png">
+<style>body{margin:0}[hidden]{display:none!important}</style></head><body>
+<title>Table tennis showdown</title>
+<meta name="claude:search" content="A table tennis game for one player against a bot with four levels, or two players sharing one device. Pick forehand or backhand, a spin and a target, then stop the accuracy bar, or play swipe mode where the bat follows your finger. Includes a bat shop with coins.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;800&display=swap">
+<style>
+/* layout: one phone-shaped column: scoreboard, court, controls */
+:root{--bg:#e9eef4;--card:#fff;--fg:#10213a;--mute:#566780;--line:#c6d1df;--accent:#e86a0c;--on-accent:#1b0d00;--red:#c3202f;--black:#171b22;--good:#1d8a4e;
+--head:'Barlow Condensed',system-ui,sans-serif;--body:'Barlow',system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1220;--card:#152035;--fg:#eaf1fb;--mute:#9db0cb;--line:#2b3b5a;--accent:#ff8a2b;--black:#05070a;--good:#3fc47a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1220;--card:#152035;--fg:#eaf1fb;--mute:#9db0cb;--line:#2b3b5a;--accent:#ff8a2b;--black:#05070a;--good:#3fc47a;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:16px/1.4 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#app{max-width:520px;margin:0 auto;height:100%;min-height:560px;display:flex;flex-direction:column;position:relative;padding-block:8px;gap:8px}
+h1{font:800 46px/.95 var(--head);text-transform:uppercase;margin:0}
+h2{font:800 30px/1 var(--head);text-transform:uppercase;margin:0}
+button,input{font:600 17px var(--body);color:var(--fg)}
+button{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.go{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+button.on{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+button:disabled{opacity:.45;cursor:default}
+.screen{flex:1;display:flex;flex-direction:column;gap:14px;overflow-y:auto;min-height:0;padding:4px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mute{color:var(--mute);margin:0}
+.ball{width:34px;height:34px;border-radius:50%;background:var(--accent)}
+label{display:flex;flex-direction:column;gap:4px;color:var(--mute);min-width:0}
+input{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:9px;width:100%}
+.bat{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:12px;padding:10px}
+.bat i{flex:none;width:34px;height:34px;border-radius:50%;border:3px solid #c99a5b}
+.bat div{flex:1;min-width:0;font-size:14px;color:var(--mute)}.bat b{display:block;color:var(--fg);font-size:17px}
+#game{flex:1;display:flex;flex-direction:column;gap:8px;min-height:0}
+#top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#score{font:800 26px var(--head);font-variant-numeric:tabular-nums;text-align:center;flex:1;min-width:0;overflow-wrap:anywhere}
+#top button{font-size:14px;padding:6px 10px}
+#court{flex:1;position:relative;min-height:0;border-radius:14px;overflow:hidden;background:#243049}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#panel{height:176px;flex:none;display:flex;flex-direction:column;gap:8px;justify-content:center;text-align:center}
+#panel p{margin:0}
+#panel button{min-height:52px}
+.fh{background:var(--red);border-color:var(--red);color:#fff}.bh{background:var(--black);border-color:var(--line);color:#fff}
+#bar{height:44px;position:relative;border-radius:8px;border:2px solid var(--line);cursor:pointer;background:var(--card)}
+#zone{position:absolute;top:0;bottom:0;background:var(--good)}
+#mark{position:absolute;top:-4px;bottom:-4px;width:6px;margin-left:-3px;background:var(--fg);border-radius:3px}
+#over{position:absolute;inset:0;background:var(--bg);display:flex;flex-direction:column;justify-content:center;align-items:stretch;text-align:center;gap:14px;z-index:5;padding:8px}
+</style>
+<div id="app">
+  <div class="screen" id="menu"></div>
+  <div id="game" hidden>
+    <div id="top"><button id="quit">Menu</button><div id="score"></div><button id="mute">Sound on</button></div>
+    <div id="court"><canvas id="cv" aria-label="Table tennis table"></canvas></div>
+    <div id="panel"></div>
+  </div>
+  <div id="over" hidden></div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const BATS=[
+ {name:'Normal bat',price:0,acc:1,speed:1,spin:1,col:'#c3202f'},
+ {name:'Club bat',price:10,acc:2,speed:2,spin:2,col:'#2563c9'},
+ {name:'Spin wizard',price:25,acc:3,speed:2,spin:5,col:'#7a3fc0'},
+ {name:'Lightning',price:40,acc:3,speed:5,spin:3,col:'#e8b60c'},
+ {name:'Champion',price:75,acc:5,speed:5,spin:5,col:'#171b22'}];
+const LEVELS=[
+ {name:'Easy',bar:0.7,base:.2,resist:1.1,time:10,wide:.12,pay:1},
+ {name:'Medium',bar:1.1,base:.11,resist:.9,time:8.5,wide:.22,pay:2},
+ {name:'Hard',bar:1.5,base:.06,resist:.65,time:7,wide:.32,pay:3},
+ {name:'Pro',bar:2,base:.03,resist:.45,time:6,wide:.4,pay:4}];
+const SPINS={top:'Topspin',back:'Backspin',left:'Left spin',right:'Right spin'};
+
+let save={coins:0,owned:[0],bat:0};
+try{const s=JSON.parse(localStorage.getItem('tt-save'));if(s&&Array.isArray(s.owned))save=s}catch(e){}
+const persist=()=>{try{localStorage.setItem('tt-save',JSON.stringify(save))}catch(e){}};
+let setup={level:0,target:5,names:['Player 1','Player 2']};
+
+let sound=true,ac;
+function ping(f=700){if(!sound)return;try{ac=ac||new AudioContext();ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(.15,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+.08);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.09)}catch(e){}}
+
+/* ---------- menus ---------- */
+function el(tag,text,cls,fn){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;if(fn)e.onclick=fn;return e}
+function box(cls,...kids){const d=el('div',null,cls);d.append(...kids);return d}
+function screen(...kids){G=null;$('#game').hidden=true;$('#over').hidden=true;const m=$('#menu');m.hidden=false;m.replaceChildren(...kids);m.scrollTop=0}
+function home(){screen(el('div',null,'ball'),el('h1','Table tennis showdown'),el('p','How many players?','mute'),
+  el('button','1 player (against a bot)','go',onePlayer),el('button','2 players','go',twoPlayer))}
+function picker(list,get,set,redraw){return list.map(([v,label])=>el('button',label,get()===v?'on':'',()=>{set(v);redraw()}))}
+function lengthRow(redraw){return box('grid',...picker([[5,'First to 5'],[11,'First to 11']],()=>setup.target,v=>setup.target=v,redraw))}
+function onePlayer(){
+  screen(el('h2','Play the bot'),el('p',`You have ${save.coins} coins. Your bat: ${BATS[save.bat].name}.`,'mute'),
+   el('p','Bot level'),box('grid',...picker(LEVELS.map((l,i)=>[i,l.name]),()=>setup.level,v=>setup.level=v,onePlayer)),
+   el('p','The higher the level, the faster your accuracy bar moves.','mute'),
+   lengthRow(onePlayer),
+   el('p',`Winning pays ${LEVELS[setup.level].pay} coins for each point you win by, plus 5. Losing costs 1 coin, or 2 if you lose by more than 3.`,'mute'),
+   el('button','Start match','go',()=>start('bot')),el('button','Bat shop','',shop),el('button','Back','',home))}
+function shop(){
+  const rows=BATS.map((b,i)=>{const owned=save.owned.includes(i);
+    const dot=el('i');dot.style.background=b.col;
+    const info=box('',el('b',b.name),el('span',`Accuracy ${b.acc}/5 · Speed ${b.speed}/5 · Spin ${b.spin}/5`));
+    const btn=el('button',save.bat===i?'Using':owned?'Use':`Buy ${b.price}`,save.bat===i?'on':'',()=>{
+      if(!owned){save.coins-=b.price;save.owned.push(i)}save.bat=i;persist();shop()});
+    btn.disabled=!owned&&save.coins<b.price;
+    return box('bat',dot,info,btn)});
+  screen(el('h2','Bat shop'),el('p',`${save.coins} coins. Win matches to earn more.`,'mute'),...rows,el('button','Back','',onePlayer))}
+function twoPlayer(){
+  const fields=setup.names.map((n,i)=>{const l=el('label',`Player ${i+1} name`),f=el('input');f.id='n'+i;f.value=n;f.maxLength=14;f.oninput=()=>setup.names[i]=f.value;l.append(f);return l});
+  screen(el('h2','Two players'),box('grid',...fields),lengthRow(twoPlayer),
+   el('button','Pass and play: pick your shots','go',()=>start('tap')),
+   el('p','Take turns. Choose your shot, then hand over the device. The accuracy bar speeds up as the rally goes on.','mute'),
+   el('button','Swipe: the bat follows your finger','go',()=>start('swipe')),
+   el('p','Both play at once from opposite ends of the screen. Swipe harder to hit harder, but a very hard hit can fly off the table. Best on a phone or tablet. On a computer, the bottom player uses the mouse and the top player uses W A S D.','mute'),
+   el('button','Back','',home))}
+
+/* ---------- match ---------- */
+let G=null;
+const cv=$('#cv'),cx=cv.getContext('2d');
+function start(mode){
+  const names=mode==='bot'?['You',LEVELS[setup.level].name+' bot']:setup.names.map((n,i)=>n.trim()||'Player '+(i+1));
+  G={mode,names,score:[0,0],first:0,target:setup.target,phase:'',hitter:0};
+  $('#menu').hidden=true;$('#game').hidden=false;$('#panel').hidden=false;resize();updateScore();
+  if(mode==='swipe'){$('#panel').hidden=true;resize();G.bats=[{x:.5,y:1.85},{x:.5,y:-.05}];G.trail=[[],[]];serveSwipe()}
+  else if(mode==='tap')handOver(0,`${names[0]} serves first`);
+  else newPoint()}
+const server=()=>{const [a,b]=G.score,n=a+b,deuce=a>=G.target-1&&b>=G.target-1;return (deuce?n:Math.floor(n/2))%2};
+function updateScore(){$('#score').textContent=`${G.names[0]}  ${G.score[0]} : ${G.score[1]}  ${G.names[1]}`}
+const over=()=>{const [a,b]=G.score;return Math.max(a,b)>=G.target&&Math.abs(a-b)>=2};
+function overlay(...kids){const o=$('#over');o.replaceChildren(...kids);o.hidden=false}
+function handOver(who,msg){
+  G.hitter=who;G.phase='pass';panel();
+  overlay(el('p',msg,'mute'),el('h2',`Pass on to ${G.names[who]}`),el('p','The ball only moves once you tap ready.','mute'),
+   el('button',`I'm ${G.names[who]}, ready`,'go',()=>{$('#over').hidden=true;beginTurn()}))}
+function point(winner,why){
+  G.score[winner]++;updateScore();G.phase='point';ping(winner===0?900:300);
+  const title=G.mode==='bot'?(winner===0?'Your point':'Bot’s point'):`Point to ${G.names[winner]}`;
+  if(over())return matchEnd(winner);
+  const next=()=>{$('#over').hidden=true;if(G.mode==='swipe')serveSwipe();else if(G.mode==='tap')handOver(server(),`${G.names[server()]} serves`);else newPoint()};
+  if(G.mode==='swipe'){G.msg=`${title}. ${why}`;const g=G;setTimeout(()=>{if(G===g)next()},1500)}
+  else overlay(el('h2',title),el('p',why,'mute'),el('p',$('#score').textContent),el('button','Next point','go',next))}
+function matchEnd(w){
+  let extra='';
+  if(G.mode==='bot'){const d=Math.abs(G.score[0]-G.score[1]);
+    let c=w===0?5+d*LEVELS[setup.level].pay:-(d>3?2:1);
+    c=Math.max(c,-save.coins);save.coins+=c;persist();
+    extra=(c>0?`You earned ${c} coins.`:c<0?`You lost ${-c} coin${c<-1?'s':''}.`:'No coins to lose.')+` You now have ${save.coins}.`}
+  const mode=G.mode;
+  overlay(el('h1',G.mode==='bot'?(w===0?'You win':'Bot wins'):`${G.names[w]} wins`),el('p',`${G.score[0]} : ${G.score[1]}`),el('p',extra,'mute'),
+   el('button','Play again','go',()=>start(mode)),...(mode==='bot'?[el('button','Bat shop','',shop)]:[]),el('button','Main menu','',home))}
+function newPoint(){G.hitter=0;
+  if(server()===0){G.inc=null;beginTurn()}
+  else{G.inc=null;botShot(true)}}
+
+/* ---------- shot picking ---------- */
+const myBat=()=>G.mode==='bot'?BATS[save.bat]:BATS[0];
+function beginTurn(){G.phase='side';G.shot={};if(G.inc)G.inc.t=0;G.rally=G.inc?G.inc.rally:0;panel()}
+function panel(){
+  const p=$('#panel'),ph=G.phase,inc=G.inc;p.replaceChildren();
+  const say=t=>p.append(el('p',t));
+  if(ph==='side'){
+    say(inc?`${inc.spin?SPINS[inc.spin]+' coming':'Serve coming'} to your ${inc.u2>=.5?'right (forehand)':'left (backhand)'}`:'Your serve. Forehand or backhand?');
+    p.append(box('grid',el('button','Forehand','fh',()=>side('fh')),el('button','Backhand','bh',()=>side('bh'))))}
+  else if(ph==='spin'){say('Choose your spin');
+    p.append(box('grid',...Object.entries(SPINS).map(([k,v])=>el('button',v,'',()=>{G.shot.spin=k;G.phase='aim';panel()}))))}
+  else if(ph==='aim')say('Tap the far side of the table to aim');
+  else if(ph==='bar'){
+    const bar=el('div'),z=el('div'),m=el('div');bar.id='bar';z.id='zone';m.id='mark';
+    z.style.left=(50-G.zone*50)+'%';z.style.width=G.zone*100+'%';bar.append(z,m);bar.onpointerdown=stopBar;
+    say((G.mode==='tap'?`Rally shot ${G.rally+1}. `:'')+(G.wrong?'Wrong side of the bat, so this one is harder':'Stop the line in the middle'));
+    p.append(bar,el('button','Stop','go'));p.lastChild.onpointerdown=stopBar;p.lastChild.onclick=stopBar}
+  else if(ph==='flight')say('…')}
+function side(s){G.shot.side=s;G.phase='spin';ping(500);panel()}
+function aimAt(u,v){
+  G.shot.u=u;G.shot.v=v;const b=myBat(),inc=G.inc;
+  G.wrong=!!inc&&(G.shot.side==='fh')!==(inc.u2>=.5);
+  G.zone=(.08+.025*b.acc)*(G.wrong?.55:1)*(inc&&(inc.spin==='left'||inc.spin==='right')?.85:1);
+  G.barSpeed=(G.mode==='bot'?LEVELS[setup.level].bar*(1.08-.08*b.acc):Math.min(2.6,.8+.15*G.rally))*(G.wrong?1.3:1)*(inc&&inc.spin==='back'?1.2:1);
+  G.barT=Math.random()*4;G.mark=0;G.phase='bar';panel()}
+const tri=t=>Math.abs(((t%4)+4)%4-2)-1;
+function stopBar(){
+  if(!G||G.phase!=='bar')return;
+  const e=Math.abs(G.mark),b=myBat(),s=G.shot,perfect=e<=G.zone;let u=s.u,v=s.v;
+  if(!perfect){const off=(e-G.zone)*(.62-.06*b.acc),a=Math.random()*6.283;u+=Math.cos(a)*off;v+=Math.abs(Math.sin(a))*off*(Math.random()<.7?.8:-.8)}
+  const net=e>.85||v<.52,out=!net&&(u<0||u>1||v>1);
+  const from=ballPos();ping(perfect?1000:700);
+  const curve=(s.spin==='left'?-1:s.spin==='right'?1:0)*(.08+.02*b.spin);
+  const dur=1.25-.09*b.speed-(s.spin==='top'?.15:0)+(s.spin==='back'?.2:0);
+  G.fl={u0:from.u,v0:from.v,u1:net?(from.u+u)/2:u,v1:net?.5:v,curve,t:0,dur,label:perfect?'Perfect!':e<.45?'Good':'Shaky',
+   done:()=>{
+    const me=G.hitter;
+    if(net)return point(1-me,me===0&&G.mode==='bot'?'You hit the net.':`${G.names[me]} hit the net.`);
+    if(out)return point(1-me,G.mode==='bot'?'Your shot went off the table.':`${G.names[me]}'s shot went off the table.`);
+    if(G.mode==='tap'){
+      G.inc=incoming(1-from.u,1-u,1-v,-curve,s.spin,7.5+(s.spin==='top'?-1:0)-(perfect?.8:0),G.rally+1);
+      G.frozen={u:G.inc.landU,v:G.inc.landV};
+      return handOver(1-me,`${G.names[me]} hit ${SPINS[s.spin].toLowerCase()}`)}
+    const L=LEVELS[setup.level];
+    let f=L.base+.28*Math.max(0,Math.abs(u-.5)-.15)/.35+.12*Math.max(0,v-.75)/.25+.04*(b.speed-1)+.04*(b.spin-1)+(perfect?.08:-e*.12);
+    f=Math.min(.85,Math.max(.02,f*L.resist+.012*G.rally));
+    if(Math.random()<f)return point(0,Math.random()<.5?'The bot couldn’t reach it.':'The bot put it in the net.');
+    botShot(false,u)}};
+  G.phase='flight';panel()}
+function incoming(fromU,landU,landV,curve,spin,T,rally){
+  const u2=Math.min(1.05,Math.max(-.05,landU+(landU-fromU)*.4));
+  return {fromU,landU,landV,u2,curve,spin,T,t:0,rally}}
+function botShot(serve,fromMine){
+  const L=LEVELS[setup.level],spin=Object.keys(SPINS)[Math.random()*4|0];
+  const u=.5+(Math.random()-.5)*2*L.wide,v=.14+Math.random()*.22;
+  const curve=spin==='left'?.11:spin==='right'?-.11:0;
+  G.inc=incoming(fromMine==null?.5:fromMine,u,v,curve,spin,L.time+(spin==='top'?-.6:spin==='back'?.4:0),(G.rally||0)+(serve?0:1));
+  ping(600);beginTurn()}
+
+/* ---------- court drawing (pick-your-shot modes) ---------- */
+let W=0,H=0;
+function resize(){const r=$('#court').getBoundingClientRect(),d=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0)}
+new ResizeObserver(()=>{if(G)resize()}).observe($('#court'));
+const K=.85;
+function geo(){const bottom=H*.86,top=H*.2,sf=1/(1+K),h=(bottom-top)/(1-sf);return{h,hz:bottom-h,w:W*.92}}
+function proj(u,v){const g=geo(),s=1/(1+v*K);return{x:W/2+(u-.5)*g.w*s,y:g.hz+g.h*s,s}}
+function unproj(x,y){const g=geo(),s=(y-g.hz)/g.h;return{u:(x-W/2)/(g.w*s)+.5,v:(1/s-1)/K}}
+function ballPos(){
+  const lerp=(a,b,k)=>a+(b-a)*k;
+  if(G.phase==='flight'){const f=G.fl,k=Math.min(1,f.t/f.dur);return{u:lerp(f.u0,f.u1,k)+f.curve*Math.sin(Math.PI*k),v:lerp(f.v0,f.v1,k),z:.04+Math.sin(Math.PI*k)*.2*(1-k*.3)}}
+  const i=G.inc;
+  if(G.phase==='pass')return G.frozen&&i?{u:.5,v:.5,z:.1,hide:true}:{u:.5,v:.05,z:.08,hide:true};
+  if(!i)return{u:.62,v:.04,z:.08};
+  const k=Math.min(1,i.t/i.T);
+  if(k<.6){const q=k/.6;return{u:lerp(i.fromU,i.landU,q)+i.curve*Math.sin(Math.PI*q),v:lerp(1,i.landV,q),z:.1*(1-q)+Math.sin(Math.PI*q)*.18}}
+  const q=(k-.6)/.4;return{u:lerp(i.landU,i.u2,q),v:lerp(i.landV,-.14,q),z:Math.sin(Math.PI*q*.8)*.14}}
+function quad(pts,fill){cx.beginPath();pts.forEach((p,i)=>i?cx.lineTo(p.x,p.y):cx.moveTo(p.x,p.y));cx.closePath();cx.fillStyle=fill;cx.fill()}
+function line(a,b,w,c){cx.beginPath();cx.moveTo(a.x,a.y);cx.lineTo(b.x,b.y);cx.lineWidth=w;cx.strokeStyle=c||'#fff';cx.stroke()}
+function circle(x,y,r,c){cx.beginPath();cx.arc(x,y,Math.max(1,r),0,7);cx.fillStyle=c;cx.fill()}
+function paddle(x,y,r,col){cx.save();cx.translate(x,y);cx.fillStyle='#c99a5b';cx.fillRect(-r*.2,r*.7,r*.4,r*.9);circle(0,0,r*1.08,'#c99a5b');circle(0,0,r,col);cx.restore()}
+function text(t,x,y,size,flip){cx.save();cx.translate(x,y);if(flip)cx.rotate(Math.PI);cx.font=`800 ${size}px 'Barlow Condensed',system-ui`;cx.textAlign='center';cx.textBaseline='middle';cx.lineWidth=4;cx.strokeStyle='#0008';cx.strokeText(t,0,0);cx.fillStyle='#fff';cx.fillText(t,0,0);cx.restore()}
+function drawShots(){
+  cx.fillStyle='#243049';cx.fillRect(0,0,W,H);cx.fillStyle='#8c4a3c';cx.fillRect(0,H*.24,W,H);
+  const c=[proj(0,0),proj(1,0),proj(1,1),proj(0,1)];
+  quad(c,'#13589c');c.forEach((p,i)=>line(p,c[(i+1)%4],3));line(proj(.5,0),proj(.5,1),1.5);
+  const b=ballPos(),g=geo();
+  const drawBall=()=>{if(b.hide)return;const p=proj(b.u,b.v),r=W*.026*p.s;circle(p.x,p.y,r*.8,'#0005');circle(p.x,p.y-b.z*g.h*.6*p.s,r,'#ff8a2b')};
+  if(b.v>.5)drawBall();
+  const n0=proj(-.06,.5),n1=proj(1.06,.5),nh=H*.045;
+  quad([n0,n1,{x:n1.x,y:n1.y-nh},{x:n0.x,y:n0.y-nh}],'#dfe8f855');line({x:n0.x,y:n0.y-nh},{x:n1.x,y:n1.y-nh},3);
+  if((G.phase==='aim'||G.phase==='bar')&&G.phase==='bar'){const p=proj(G.shot.u,G.shot.v);cx.beginPath();cx.ellipse(p.x,p.y,14*p.s,9*p.s,0,0,7);cx.strokeStyle='#ffe14d';cx.lineWidth=3;cx.stroke()}
+  if(G.phase==='aim'){quad([proj(0,.52),proj(1,.52),proj(1,1),proj(0,1)],'#ffe14d33')}
+  const opp=proj(G.phase==='flight'?G.fl.u1:(G.inc?G.inc.fromU:.5),1.08);paddle(opp.x,opp.y-H*.03,W*.035,G.mode==='bot'?'#171b22':'#2563c9');
+  if(b.v<=.5)drawBall();
+  if(G.phase!=='pass'){const left=G.shot&&G.shot.side==='bh';const p=proj(Math.min(.95,Math.max(.05,b.v<.5?b.u+(left?.12:-.12):left?.3:.7)),-.08);paddle(p.x,p.y,W*.065,left?'#171b22':myBat().col==='#171b22'?'#c3202f':myBat().col)}
+  if(G.phase==='flight')text(G.fl.label,W/2,H*.09,34);
+  else if(G.inc&&['side','spin','aim','bar'].includes(G.phase)){const k=1-G.inc.t/G.inc.T;cx.fillStyle=k<.3?'#ff4d5e':'#fff';cx.fillRect(12,12,(W-24)*Math.max(0,k),7);text('Time to hit',W/2,34,18)}}
+cv.addEventListener('pointerdown',ev=>{
+  if(!G)return;const r=cv.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top;
+  if(G.mode==='swipe'){cv.setPointerCapture(ev.pointerId);const p=fromScreen(x,y),who=p.y>.9?0:1;if(ev.pointerType!=='mouse'){fingers[ev.pointerId]=who;jumpBat(who,p)}return}
+  if(G.phase==='aim'){const a=unproj(x,y);if(a.v>.52&&a.v<=1.04&&a.u>=-.04&&a.u<=1.04)aimAt(Math.min(.97,Math.max(.03,a.u)),Math.min(.97,a.v))}
+  else if(G.phase==='bar')stopBar()});
+
+/* ---------- swipe mode: table is 1 wide, 1.8 long ---------- */
+let fingers={};const keys={};
+function sg(){const s=Math.min(W/1.24,H/2.4);return{s,ox:(W-s)/2,oy:(H-1.8*s)/2}}
+const toScreen=(x,y)=>{const g=sg();return{x:g.ox+x*g.s,y:g.oy+y*g.s}};
+const fromScreen=(x,y)=>{const g=sg();return{x:(x-g.ox)/g.s,y:(y-g.oy)/g.s}};
+function clampBat(i,p){return{x:Math.min(1.1,Math.max(-.1,p.x)),y:i===0?Math.min(2.08,Math.max(.98,p.y)):Math.min(.82,Math.max(-.28,p.y))}}
+function jumpBat(i,p){Object.assign(G.bats[i],clampBat(i,p));G.trail[i]=[]}
+function moveBat(i,p){
+  if(!G||G.mode!=='swipe')return;const b=G.bats[i],a={x:b.x,y:b.y},n=clampBat(i,p),now=performance.now();
+  const tr=G.trail[i];tr.push({x:a.x,y:a.y,t:now});while(tr.length>1&&now-tr[0].t>90)tr.shift();
+  Object.assign(b,n);
+  const ball=G.ball;if(!ball||G.phase!=='rally'&&G.phase!=='serve')return;
+  if(G.phase==='serve'?i!==G.srv:(ball.to!==i||!ball.bounced))return;
+  const dx=n.x-a.x,dy=n.y-a.y,l=dx*dx+dy*dy,k=l?Math.max(0,Math.min(1,((ball.x-a.x)*dx+(ball.y-a.y)*dy)/l)):0;
+  if(Math.hypot(a.x+dx*k-ball.x,a.y+dy*k-ball.y)>.15)return;
+  const dt=Math.max(.016,(now-tr[0].t)/1000),vx=(n.x-tr[0].x)/dt,vy=(n.y-tr[0].y)/dt,dir=i===0?-1:1;
+  const speed=Math.max(0,vy*dir),power=Math.min(1,speed/8),wild=Math.random()<(power-.6)*1.25,wide=wild&&Math.random()<.35;
+  let depth=.2+power*.6+(Math.random()-.5)*power*power*.2;
+  if(wild&&!wide)depth=.95+Math.random()*.15;
+  let tx=Math.max(.04,Math.min(.96,ball.x+vx*.05*(.4+power)+(ball.x-n.x)*.9));
+  if(Math.abs(vx)>5&&Math.abs(ball.x+vx*.09-.5)>.65)tx=ball.x+vx*.09;
+  if(wide)tx=tx<.5?-.12:1.12;
+  const ty=.9+dir*depth;
+  G.ball={x:ball.x,y:ball.y,sx:ball.x,sy:ball.y,tx,ty,t:0,dur:1.35-power*.9,power,hitter:i,to:1-i,bounced:false,curve:Math.max(-.18,Math.min(.18,vx*.025)),out:depth>.9||tx<0||tx>1};
+  G.flash={who:i,t:1,label:`Power ${Math.round(power*100)}%`};
+  G.phase='rally';ping(700+speed*40)}
+cv.addEventListener('pointermove',ev=>{
+  if(!G||G.mode!=='swipe')return;const r=cv.getBoundingClientRect(),p=fromScreen(ev.clientX-r.left,ev.clientY-r.top);
+  const who=ev.pointerType==='mouse'?0:fingers[ev.pointerId];if(who!=null)moveBat(who,p)});
+['pointerup','pointercancel'].forEach(n=>cv.addEventListener(n,ev=>delete fingers[ev.pointerId]));
+function serveSwipe(){G.srv=server();G.phase='serve';G.msg=`${G.names[G.srv]} serves: swipe the ball`;G.ball={x:.5,y:G.srv===0?1.55:.25,to:G.srv,bounced:true};G.trail=[[],[]];G.flash=null}
+function stepSwipe(dt){
+  const k=c=>keys[c]?1:0,dx=k('d')+k('arrowright')-k('a')-k('arrowleft'),dy=k('s')+k('arrowdown')-k('w')-k('arrowup');
+  if(dx||dy)moveBat(1,{x:G.bats[1].x+Math.sign(dx)*dt*1.8,y:G.bats[1].y+Math.sign(dy)*dt*2.4});
+  if(G.flash)G.flash.t-=dt;
+  if(G.phase!=='rally')return;const b=G.ball;b.t+=dt;const q=b.t/b.dur;
+  if(!b.bounced){const c=Math.min(1,q);b.x=b.sx+(b.tx-b.sx)*c+b.curve*Math.sin(Math.PI*c);b.y=b.sy+(b.ty-b.sy)*c;
+    if(q>=1){if(b.out)return point(b.to,b.power>.6?`${G.names[b.hitter]} hit it too hard.`:`${G.names[b.hitter]} hit it off the table.`);b.bounced=true;ping(450);b.vx=(b.tx-b.sx)/b.dur*.55;b.vy=(b.ty-b.sy)/b.dur*.55;if(Math.abs(b.vy)<.45)b.vy=Math.sign(b.vy)*.45}}
+  else{b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.y<-.32||b.y>2.12||b.x<-.2||b.x>1.2)point(1-b.to,`${G.names[b.to]} missed it.`)}}
+function drawSwipe(){
+  cx.fillStyle='#8c4a3c';cx.fillRect(0,0,W,H);
+  const g=sg(),a=toScreen(0,0),s=g.s;
+  cx.fillStyle='#13589c';cx.fillRect(a.x,a.y,s,1.8*s);cx.strokeStyle='#fff';cx.lineWidth=3;cx.strokeRect(a.x,a.y,s,1.8*s);
+  line(toScreen(.5,0),toScreen(.5,1.8),1);line(toScreen(-.06,.9),toScreen(1.06,.9),6,'#e8eefa');
+  G.bats.forEach((p,i)=>{const q=toScreen(p.x,p.y);cx.save();cx.translate(q.x,q.y);if(i)cx.rotate(Math.PI);paddle(0,0,s*.11,i?'#171b22':'#c3202f');cx.restore()});
+  const b=G.ball;if(b){const q=toScreen(b.x,b.y),h=b.bounced||G.phase!=='rally'?0:Math.sin(Math.PI*Math.min(1,b.t/b.dur));circle(q.x,q.y+h*9,s*.028,'#0005');circle(q.x,q.y,s*(.032+.016*h),'#ff8a2b')}
+  const f=G.flash;if(f&&f.t>0&&G.phase==='rally'){const top=f.who===1;text(f.label,W/2,H/2+(top?-1:1)*s*.3,22,top)}
+  if(G.phase!=='rally'&&G.msg){const size=Math.min(22,W/18);text(G.msg,W/2,H/2+s*.22,size);text(G.msg,W/2,H/2-s*.22,size,true)}}
+
+/* ---------- loop and controls ---------- */
+let last=0;
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000||0);last=now;
+  if(G&&!$('#game').hidden&&$('#over').hidden){
+    if(G.mode==='swipe'){stepSwipe(dt);if(G)drawSwipe()}
+    else{
+      if(G.phase==='bar'){G.barT+=dt*G.barSpeed*2;G.mark=tri(G.barT);const m=$('#mark');if(m)m.style.left=(50+G.mark*50)+'%'}
+      if(G.phase==='flight'){G.fl.t+=dt;if(G.fl.t>=G.fl.dur+.25){const d=G.fl.done;drawShots();d()}}
+      else if(G.inc&&['side','spin','aim','bar'].includes(G.phase)){G.inc.t+=dt;if(G.inc.t>=G.inc.T){const me=G.hitter;G.phase='point';point(1-me,G.mode==='bot'?'You ran out of time and missed the ball.':`${G.names[me]} missed the ball.`)}}
+      if(G)drawShots()}}
+  requestAnimationFrame(loop)}
+requestAnimationFrame(loop);
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();keys[k]=true;if(k===' '&&G&&G.phase==='bar'){e.preventDefault();stopBar()}});
+addEventListener('keyup',e=>delete keys[e.key.toLowerCase()]);
+let armed;
+$('#quit').onclick=()=>{const q=$('#quit');if(armed){clearTimeout(armed);armed=0;q.textContent='Menu';home();return}q.textContent='Tap again to quit';armed=setTimeout(()=>{armed=0;q.textContent='Menu'},2500)};
+$('#mute').onclick=()=>{sound=!sound;$('#mute').textContent=sound?'Sound on':'Sound off'};
+home();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
+</body></html>
